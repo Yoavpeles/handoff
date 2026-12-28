@@ -11,3 +11,14 @@ def test_shoulder_pan_reaches_target():
     driver.step(1)
 
     assert driver.get_joint_positions() == pytest.approx(targets, abs=0.01)
+
+
+def test_positions_are_returned_as_a_snapshot():
+    driver = SimDriver()
+    before = driver.get_joint_positions()
+    targets = [0.5, 0, 0, 0, 0, 0]
+    
+    driver.set_joint_targets(targets)
+    driver.step(1)
+
+    assert before == pytest.approx([0,0,0,0,0,0], abs=0.01)
