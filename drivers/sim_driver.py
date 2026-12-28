@@ -1,10 +1,11 @@
 import mujoco
+from drivers.arm_interface import ArmDriver
 
 
 MODEL_PATH = "models/so101/scene.xml"
 
 
-class SimDriver:
+class SimDriver(ArmDriver):
 
     def __init__(self):
         self.model = mujoco.MjModel.from_xml_path(MODEL_PATH)
