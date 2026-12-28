@@ -2,8 +2,8 @@ import pytest
 
 from drivers.sim_driver import SimDriver
 
-
-def test_shoulder_pan_reaches_target():
+@pytest.mark.parametrize("joint", range(6))
+def test_each_joint_reaches_target(joint):
     driver = SimDriver()
     targets = [0.5, 0, 0, 0, 0, 0]
 
