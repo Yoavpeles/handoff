@@ -13,7 +13,8 @@ Install the new dependency with `pip install pyserial`. Close the Feetech
 dashboard and any LeRobot script, because only one program can use the port.
 
 1. `python calibrate.py record`: hold the zero pose, then move each joint to its
-   positive end and its negative end. Saves `config/arm1_calibration.json`.
+   positive end and its negative end. For two of the ends it tells you to fold
+   another joint first, or the gripper hits the table. Saves `config/arm1_calibration.json`.
 2. `python calibrate.py mirror`: shows the real arm's pose live in the sim. Move
    each joint by hand. If the sim moves the other way, that joint's ends were
    swapped, so record again.

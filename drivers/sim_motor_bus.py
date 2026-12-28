@@ -37,6 +37,15 @@ class SimMotorBus(MotorBus):
         self.data.ctrl[i] = angle_rad
         mujoco.mj_forward(self.model, self.data)
 
+    def touching(self) -> set[tuple[str, str]]:
+        """Return the pairs of bodies in contact right now. "world" is the floor."""
+        bodies = self.model.geom_bodyid
+        return {
+            tuple(self.model.body(bodies[geom]).name for geom in contact.geom)
+            for contact in self.data.contact
+            if contact.dist < 0
+        }
+
     def step(self, seconds) -> None:
         self.driver.step(seconds)
 

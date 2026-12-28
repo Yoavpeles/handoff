@@ -15,35 +15,59 @@ import time
 
 from arm_service.logic.calibration import JOINT_NAMES, CalibrationError
 from calibrate import (
-    TouchLimits, check_arm, print_calibration, record_arm, sim_ranges, touch_stop,
+    FOLD_FIRST, LOOP_S, TouchLimits, check_arm, print_calibration, record_arm, sim_ranges, touch_stop,
 )
 from drivers.sim_motor_bus import SimMotorBus
 
 # For the simulated arm only. The real arm's values go in config/arm1.toml.
 SIM_LIMITS = TouchLimits(torque_limit_pct=20, speed_deg_s=8, max_temp_c=50, timeout_s=10)
 
+HAND_SPEED_DEG_S = 60
+
+# The sim lets the elbow reach 97 degrees, but the forearm meets the arm's own
+# shoulder at about 93. A person would feel that and stop.
+ELBOW_STOP_RAD = math.radians(92)
+
 
 class SimPerson:
-    """Moves the simulated arm where a person would move the real one."""
+    """Moves the simulated arm smoothly, where a person would move the real one."""
 
-    def __init__(self, bus, pause=lambda: None):
+    def __init__(self, bus, show=lambda seconds: None):
+        """show is called after every small movement, to draw it."""
         self.bus = bus
-        self.pause = pause
+        self.show = show
         self.ranges = sim_ranges()
+        self.ranges["elbow_flex"] = (self.ranges["elbow_flex"][0], ELBOW_STOP_RAD)
+        self.collisions = set()
+        self.moved = []
 
     def say(self, message):
         print(message)
 
     def hold_zero_pose(self):
-        for joint in JOINT_NAMES:
-            self.bus.place_by_hand(joint, 0)
-        self.pause()
+        # Undo the moves in reverse, so a folded arm unfolds the way it came.
+        for joint in reversed(self.moved):
+            self.move(joint, 0)
+        self.moved = []
 
     def move_to_end(self, joint, side):
         self.hold_zero_pose()
+        self.fold_for(joint, side)
         low, high = self.ranges[joint]
-        self.bus.place_by_hand(joint, high if side == "positive" else low)
-        self.pause()
+        self.move(joint, high if side == "positive" else low)
+
+    def fold_for(self, joint, side):
+        for other, angle_deg in FOLD_FIRST.get((joint, side), {}).items():
+            self.move(other, math.radians(angle_deg))
+
+    def move(self, joint, target):
+        self.moved.append(joint)
+        start = self.bus.data.qpos[JOINT_NAMES.index(joint)]
+        frames = math.ceil(abs(target - start) / math.radians(HAND_SPEED_DEG_S) / LOOP_S)
+        for frame in range(1, frames + 1):
+            self.bus.place_by_hand(joint, start + (target - start) * frame / frames)
+            self.collisions |= self.bus.touching()
+            self.show(LOOP_S)
 
 
 def run(launch_viewer=None) -> bool:
@@ -57,18 +81,18 @@ def run(launch_viewer=None) -> bool:
 
 
 def calibrate_and_test(bus, zeros, directions, viewer=None) -> bool:
+    def show(seconds):
+        if viewer:
+            started_at = time.monotonic()
+            viewer.sync()
+            time.sleep(max(0, seconds - (time.monotonic() - started_at)))
+
     def sleep(seconds):
         bus.step(seconds)
-        if viewer:
-            viewer.sync()
-            time.sleep(seconds)
+        person.collisions |= bus.touching()
+        show(seconds)
 
-    def pause():
-        if viewer:
-            viewer.sync()
-            time.sleep(0.5)
-
-    person = SimPerson(bus, pause)
+    person = SimPerson(bus, show)
     results = []
 
     def report(name, passed, detail):
@@ -87,7 +111,7 @@ def calibrate_and_test(bus, zeros, directions, viewer=None) -> bool:
 
     def touch(joint):
         person.hold_zero_pose()
-        bus.place_by_hand(joint, joints[joint].max_rad - math.radians(15))
+        person.move(joint, joints[joint].max_rad - math.radians(15))
         clock = lambda: bus.data.time
         return math.degrees(touch_stop(bus, joint, joints[joint], 1, SIM_LIMITS, clock, sleep))
 
@@ -105,6 +129,7 @@ def calibrate_and_test(bus, zeros, directions, viewer=None) -> bool:
     problems = check_arm(bus, joints)
     report("swapped motor", list(problems) == ["wrist_flex"], "check names the right joint")
 
+    report("collisions", not person.collisions, f"touched: {sorted(person.collisions) or 'nothing'}")
     return all(results)
 
 
@@ -117,8 +142,8 @@ def main() -> int:
 
     launch = None
     if args.view:
-        import mujoco.viewer
-        launch = mujoco.viewer.launch_passive
+        from drivers.sim_viewer import open_viewer
+        launch = open_viewer
     try:
         passed = run(launch)
     except CalibrationError as error:

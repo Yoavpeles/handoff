@@ -6,7 +6,7 @@ import pytest
 
 import try_calibration_in_sim as demo
 from arm_service.logic.calibration import JOINT_NAMES, CalibrationError
-from calibrate import TouchLimits, check_arm, record_arm, touch_stop
+from calibrate import FOLD_FIRST, LOOP_S, TouchLimits, check_arm, record_arm, touch_stop
 from drivers.motor_bus import BusError, MotorState
 from drivers.sim_motor_bus import SimMotorBus
 
@@ -28,11 +28,11 @@ def joints(bus):
     return joints
 
 
-def touch(bus, joints, joint, side, start_deg=15, limits=demo.SIM_LIMITS):
+def touch(bus, joints, joint, side, start_deg=15, limits=demo.SIM_LIMITS, step=None):
     cal = joints[joint]
     stop = cal.max_rad if side > 0 else cal.min_rad
     bus.place_by_hand(joint, stop - side * math.radians(start_deg))
-    return touch_stop(bus, joint, cal, side, limits, lambda: bus.data.time, bus.step)
+    return touch_stop(bus, joint, cal, side, limits, lambda: bus.data.time, step or bus.step)
 
 
 def test_demo_script_passes():
@@ -83,26 +83,46 @@ def test_one_wrong_move_only_repeats_that_joint(bus):
     assert [person.moves.count(name) for name in JOINT_NAMES] == [2, 2, 4, 2, 2, 2]
 
 
-# The elbow's positive stop has its own test below.
-@pytest.mark.parametrize(
-    "joint, side",
-    [(joint, side) for joint in JOINT_NAMES for side in (1, -1) if (joint, side) != ("elbow_flex", 1)],
-)
-def test_touch_finds_every_stop(bus, joints, joint, side):
-    if (joint, side) == ("shoulder_lift", 1):
-        # Fold the arm. Stretched out, it hits the table and is too heavy for 20% torque.
-        bus.place_by_hand("elbow_flex", math.radians(-95))
-        bus.place_by_hand("wrist_flex", math.radians(-90))
+def test_recording_never_touches_the_floor_or_the_arm_itself(bus):
+    person = demo.SimPerson(bus)
+    record_arm(bus, IDS, person)
+    person.hold_zero_pose()
+    assert person.collisions == set()
 
-    assert abs(math.degrees(touch(bus, joints, joint, side))) < 1
+
+@pytest.mark.parametrize("joint, side", FOLD_FIRST)
+def test_each_fold_is_needed(bus, joint, side):
+    person = demo.SimPerson(bus)
+    low, high = person.ranges[joint]
+    person.move(joint, high if side == "positive" else low)
+    assert ("world", "gripper") in person.collisions
+
+
+def test_the_simulated_hand_never_jumps(bus):
+    person = demo.SimPerson(bus)
+    poses = [bus.data.qpos.copy()]
+    person.show = lambda seconds: poses.append(bus.data.qpos.copy())
+    record_arm(bus, IDS, person)
+    biggest = max(abs(after - before).max() for before, after in zip(poses, poses[1:]))
+    assert math.degrees(biggest) <= demo.HAND_SPEED_DEG_S * LOOP_S * 1.01
+
+
+@pytest.mark.parametrize("side", [1, -1])
+@pytest.mark.parametrize("joint", JOINT_NAMES)
+def test_touch_finds_every_stop_slowly(bus, joints, joint, side):
+    demo.SimPerson(bus).fold_for(joint, "positive" if side > 0 else "negative")
+    i = JOINT_NAMES.index(joint)
+    positions = []
+
+    def step(seconds):
+        bus.step(seconds)
+        positions.append(bus.data.qpos[i])
+
+    assert abs(math.degrees(touch(bus, joints, joint, side, step=step))) < 1
     assert not any(bus.powered)
-
-
-def test_touch_notices_the_forearm_meeting_the_shoulder(bus, joints):
-    # In the sim the forearm hits the arm's own shoulder at about 93 degrees,
-    # before the joint limit of 97 that record was given.
-    bus.place_by_hand("shoulder_lift", math.radians(-60))
-    assert -8 < math.degrees(touch(bus, joints, "elbow_flex", 1)) < -3
+    # Average speed over a fifth of a second, so tiny wobbles don't count.
+    fastest = max(abs(b - a) for a, b in zip(positions, positions[10:])) / (10 * LOOP_S)
+    assert math.degrees(fastest) < 2 * demo.SIM_LIMITS.speed_deg_s
 
 
 def test_touch_works_when_the_motors_own_limit_is_at_the_stop(bus, joints):
