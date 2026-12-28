@@ -1,0 +1,59 @@
+# Arm 1. A value of "" is blank: code that needs it must refuse to run.
+
+name = "arm1"
+
+[motors]
+port = "COM5"   # different on Linux, for example /dev/ttyACM0
+
+[motors.ids]
+shoulder_pan = 1
+shoulder_lift = 2
+elbow_flex = 3
+wrist_flex = 4
+wrist_roll = 5
+gripper = 6
+
+# Used only by "calibrate.py touch", the one calibration command that powers a motor.
+[touch]
+torque_limit_pct = ""   # at most 30
+speed_deg_s = ""        # at most 10
+max_temp_c = ""         # at most 60
+timeout_s = ""          # at most 30
+
+# For the safety module (phase 4). Nothing reads these yet.
+[safety]
+workspace_min_m = ""
+workspace_max_m = ""
+watchdog_ms = ""
+max_tracking_error_deg = ""
+tracking_error_ms = ""
+
+[joints.shoulder_pan]
+min_deg = ""
+max_deg = ""
+max_speed_deg_s = ""
+
+[joints.shoulder_lift]
+min_deg = ""
+max_deg = ""
+max_speed_deg_s = ""
+
+[joints.elbow_flex]
+min_deg = ""
+max_deg = ""
+max_speed_deg_s = ""
+
+[joints.wrist_flex]
+min_deg = ""
+max_deg = ""
+max_speed_deg_s = ""
+
+[joints.wrist_roll]
+min_deg = ""
+max_deg = ""
+max_speed_deg_s = ""
+
+[joints.gripper]
+min_deg = ""
+max_deg = ""
+max_speed_deg_s = ""
