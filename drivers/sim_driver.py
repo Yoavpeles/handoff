@@ -1,5 +1,5 @@
 import mujoco
-from drivers.arm_interface import ArmDriver
+from drivers.arm_interface import ArmDriver, check_joint_targets
 
 
 MODEL_PATH = "models/so101/scene.xml"
@@ -12,6 +12,7 @@ class SimDriver(ArmDriver):
         self.data = mujoco.MjData(self.model)
 
     def set_joint_targets(self, angles_rad):
+        check_joint_targets(angles_rad)
 
         for i in range(len(angles_rad)):
             self.data.ctrl[i] = angles_rad[i]
