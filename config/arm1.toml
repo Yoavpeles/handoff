@@ -1,0 +1,39 @@
+# Arm 1. Angles in degrees, using the sim's zero.
+# zero_tick is the middle of LeRobot's range: approximate.
+name = "arm1"
+
+[joints.shoulder_pan]
+motor_id = 1
+zero_tick = 2076
+min_deg = -105
+max_deg = 105
+
+[joints.shoulder_lift]
+motor_id = 2
+zero_tick = 2038
+min_deg = -95
+max_deg = 95
+
+[joints.elbow_flex]
+motor_id = 3
+zero_tick = 1913
+min_deg = -88
+max_deg = 88
+
+[joints.wrist_flex]
+motor_id = 4
+zero_tick = 2045
+min_deg = -90
+max_deg = 90
+
+[joints.wrist_roll]
+motor_id = 5
+zero_tick = 2048
+min_deg = -152
+max_deg = 152
+
+[joints.gripper]
+motor_id = 6
+# no zero_tick: the sim's 0 is not mid-range here
+min_deg = -5
+max_deg = 95
