@@ -2,6 +2,8 @@
 # zero_tick is the middle of LeRobot's range: approximate.
 name = "arm1"
 
+step_limit_rad = 0.5
+
 [joints.shoulder_pan]
 motor_id = 1
 zero_tick = 2076
